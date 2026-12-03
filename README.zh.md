@@ -12,7 +12,14 @@
 
 本仓库包含**全部三部分**：插件（根目录）、中转服务端（[`relay/`](https://github.com/hackgun/dsh-mobile-relay-plugin/tree/master/relay)）、nginx 示例（[`relay/nginx.conf.example`](https://github.com/hackgun/dsh-mobile-relay-plugin/blob/master/relay/nginx.conf.example)）。
 
-手机**不需要装 App**：任何浏览器都能用，用「添加到主屏幕」就能得到全屏图标。Android WebView 外壳是可选项。
+手机**不需要装 App**：任何浏览器都能用，用「添加到主屏幕」就能得到全屏图标。
+
+### 可选的 Android 外壳
+
+现成安装包：[`DSH-mobile-1.0.0.apk`](https://dsh.hackgun.cc/market/DSH-mobile-1.0.0.apk)（34 KB，`minSdk 26`）。
+它**不含任何地址和访问口令**——首次打开会让你填服务器地址，粘贴一次
+`https://你的域名/?k=<accessKey>` 即可记住。功能与浏览器一致，另有一个浮标菜单可在多台电脑间切换。
+仅限侧载；包是自签名的，部分国产手机会提示「未查询到 ICP 核准信息」，确认继续即可。
 
 ## 1. 起一个中转（一个 Docker 容器）
 

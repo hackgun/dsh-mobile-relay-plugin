@@ -15,7 +15,16 @@ This repository contains **all three pieces**: the plugin (root), the relay serv
 ([`relay/`](https://github.com/hackgun/dsh-mobile-relay-plugin/tree/master/relay)), and the nginx example ([`relay/nginx.conf.example`](https://github.com/hackgun/dsh-mobile-relay-plugin/blob/master/relay/nginx.conf.example)).
 
 The phone does **not** need an app: any browser works, and "add to home screen" gives you a
-full-screen icon. An Android WebView wrapper exists but is optional.
+full-screen icon.
+
+### Optional Android shell
+
+A prebuilt WebView wrapper is available at
+[`DSH-mobile-1.0.0.apk`](https://dsh.hackgun.cc/market/DSH-mobile-1.0.0.apk) (34 KB, `minSdk 26`).
+It ships **no address and no access key** — on first launch it asks for the server address, so paste
+`https://your.domain/?k=<accessKey>` once and it is remembered. Everything the browser route does,
+plus a floating menu for switching between several PCs. Sideload only; the build is self-signed, so
+some Chinese OEM installers show a filing/ICP notice you can confirm through.
 
 ## 1. Run the relay (one Docker container)
 
