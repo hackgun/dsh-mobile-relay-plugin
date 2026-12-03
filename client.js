@@ -3,7 +3,7 @@
 // It talks to the Host half's `/__relay/config` route, so editing here has the same effect as the
 // standalone page: values persist to ~/.dsh/mobile-relay.json and the tunnel reconnects live.
 window.__ModuleLoader__.load({
-    id: '@local/dsh-mobile-relay',
+    id: 'dsh-mobile-relay-plugin',
     factory(require) {
         const React = require('react');
         const h = React.createElement;
