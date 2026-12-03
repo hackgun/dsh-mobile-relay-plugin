@@ -16,7 +16,7 @@
 
 ### 可选的 Android 外壳
 
-现成安装包：[`DSH-mobile-1.0.0.apk`](https://dsh.hackgun.cc/market/DSH-mobile-1.0.0.apk)（34 KB，`minSdk 26`）。
+现成安装包：[`DSH-mobile-1.0.0.apk`](https://dsh.hackgun.cc/app)（34 KB，`minSdk 26`）。
 它**不含任何地址和访问口令**——首次打开会让你填服务器地址，粘贴一次
 `https://你的域名/?k=<accessKey>` 即可记住。功能与浏览器一致，另有一个浮标菜单可在多台电脑间切换。
 仅限侧载；包是自签名的，部分国产手机会提示「未查询到 ICP 核准信息」，确认继续即可。

@@ -20,7 +20,7 @@ full-screen icon.
 ### Optional Android shell
 
 A prebuilt WebView wrapper is available at
-[`DSH-mobile-1.0.0.apk`](https://dsh.hackgun.cc/market/DSH-mobile-1.0.0.apk) (34 KB, `minSdk 26`).
+[`DSH-mobile-1.0.0.apk`](https://dsh.hackgun.cc/app) (34 KB, `minSdk 26`).
 It ships **no address and no access key** — on first launch it asks for the server address, so paste
 `https://your.domain/?k=<accessKey>` once and it is remembered. Everything the browser route does,
 plus a floating menu for switching between several PCs. Sideload only; the build is self-signed, so
