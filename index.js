@@ -209,14 +209,36 @@ export function apply(ctx, rawConfig) {
     }
 
     /** @returns true when the request was answered here and must not be proxied. */
+    /**
+     * A browser that arrives without the key gets a form instead of a bare 403: typing the
+     * passphrase once appends ?k= and the normal exchange sets the cookie.
+     */
+    function needKeyPage(req, res, message) {
+        if (!String(req.headers.accept ?? '').includes('text/html')) {
+            res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+            res.end(`${message}\n`);
+            return;
+        }
+        const safe = String(message).replace(/[&<>"]/gu, (c) => (
+            { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        res.writeHead(403, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        res.end(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>需要访问口令</title>
+<style>body{font:15px/1.6 -apple-system,"Segoe UI",sans-serif;background:#0b0f14;color:#e6edf3;max-width:520px;margin:0 auto;padding:32px 20px}
+h1{font-size:18px;margin:0 0 8px}p{color:#9aa8b8;font-size:13px;margin:0 0 18px}
+form{display:flex;gap:8px}input{flex:1;padding:11px 13px;border-radius:9px;border:1px solid #263241;background:#121922;color:#e6edf3;font-size:15px}
+button{padding:11px 18px;border:0;border-radius:9px;background:#4c8dff;color:#fff;font-size:15px}</style></head>
+<body><h1>需要访问口令</h1><p>${safe}</p>
+<form method="get"><input name="k" autofocus autocomplete="off" inputmode="text" placeholder="访问口令"><button>进入</button></form>
+</body></html>`);
+    }
     function gate(req, res) {
         if (accessKey === '') return false;
         const url = new URL(req.url ?? '/', 'http://proxy.invalid');
         const provided = url.searchParams.get('k');
         if (provided !== null) {
             if (provided !== accessKey) {
-                res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
-                res.end('DSH 访问口令不正确。请使用插件配置里的完整地址。\n');
+                needKeyPage(req, res, '口令不正确，请重新输入这台电脑的访问口令。');
                 return true;
             }
             url.searchParams.delete('k');
@@ -236,8 +258,7 @@ export function apply(ctx, rawConfig) {
                 return false;
             }
         }
-        res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
-        res.end('需要访问口令：请打开带 ?k=… 的手机地址。\n');
+        needKeyPage(req, res, '这台电脑要求访问口令；输入一次后会记住一年。');
         return true;
     }
 
