@@ -55,11 +55,13 @@ export function apply(ctx, rawConfig) {
         log(`读取 ${settingsFile} 失败：${error instanceof Error ? error.message : String(error)}`);
     }
 
+    // Never return early here: the settings page and its /__relay/config route are the only way to
+    // fill these values on a fresh install, so they must exist before any tunnel is configured.
     if (relayUrl === '' || relayToken === '') {
-        log('未配置中转地址或令牌，插件保持空闲：请在 设置 → 插件 → 手机中转 里填写 relayUrl / relayToken');
-        return;
+        log('尚未配置中转地址或令牌：设置页已就绪，等待在 设置 → 手机中转 里填写 relayUrl / relayToken');
+    } else {
+        log(`中转地址 ${relayUrl}，电脑将主动外连（出站 443/WSS，无需开放入站端口）`);
     }
-    log(`中转地址 ${relayUrl}，电脑将主动外连（出站 443/WSS，无需开放入站端口）`);
 
     const origin = new URL(ctx.webServer.getOrigin());
     let browserCookie = '';
@@ -550,6 +552,10 @@ document.getElementById('save').onclick = async () => {
 
     function connect() {
         if (disposed) return;
+        if (relayUrl === '' || relayToken === '') {
+            log('未配置中转地址/令牌，暂不连接隧道');
+            return;
+        }
         // Every socket owns a generation: a superseded socket must never schedule another connect,
         // or each reconnect doubles the connection count (the storm that took the app down once).
         const generation = ++connectGeneration;
