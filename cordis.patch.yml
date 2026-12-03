@@ -1,0 +1,11 @@
+# Shipped empty on purpose: a published bundle must never carry someone's relay address, token,
+# or phone access key. Fill these in after installing — either in Settings → 手机中转, at
+# `/__relay` on the host, or by editing this config block in your profile patch.
+- insert:
+    - id: dsh-mobile-relay
+      name: 'dsh-mobile-relay-plugin'
+      config:
+        relayUrl: ''
+        relayToken: ''
+        accessKey: ''
+        relayHost: 'pc1'

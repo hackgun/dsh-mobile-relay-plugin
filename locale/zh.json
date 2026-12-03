@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "手机中转",
+    "description": "通过公网 WebSocket 中转，让手机 App 访问这台电脑上的 DSH，无需额外安装程序。",
+    "detail": "docs/DETAIL.md"
+  }
+}

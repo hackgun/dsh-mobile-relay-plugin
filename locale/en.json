@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Mobile relay",
+    "description": "Reaches this DSH from the phone app through a public WebSocket relay, with no extra software on this PC.",
+    "detail": "docs/DETAIL.md"
+  }
+}
