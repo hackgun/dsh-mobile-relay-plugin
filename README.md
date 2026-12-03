@@ -1,5 +1,7 @@
 # dsh-mobile-relay-plugin
 
+English | [中文](README.zh.md)
+
 Reach a DeepSeek Harness instance from a phone, from anywhere, **without opening any inbound port
 on the PC**. The PC dials out to a relay you host; the phone talks HTTPS to that relay.
 
