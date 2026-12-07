@@ -232,6 +232,18 @@ button{padding:11px 18px;border:0;border-radius:9px;background:#4c8dff;color:#ff
 <form method="get"><input name="k" autofocus autocomplete="off" inputmode="text" placeholder="访问口令"><button>进入</button></form>
 </body></html>`);
     }
+    /** Compares a browser Origin header's host with the Host the client actually used. */
+    function originMatchesHost(req) {
+        const origin = req.headers.origin;
+        if (origin === undefined) {
+            return true;
+        }
+        try {
+            return new URL(origin).host === req.headers.host;
+        } catch {
+            return false;
+        }
+    }
     function gate(req, res) {
         if (accessKey === '') return false;
         const url = new URL(req.url ?? '/', 'http://proxy.invalid');
@@ -262,6 +274,60 @@ button{padding:11px 18px;border:0;border-radius:9px;background:#4c8dff;color:#ff
         return true;
     }
 
+    /**
+     * Ask the Host's Connection layer whether this request may proceed. That layer owns the
+     * Host/Origin fence and the peer registry; a plugin route must not decide authorization on its
+     * own. Returns 403 for an untrusted authority, 401 when no peer is attached, undefined when
+     * admitted, and undefined when the Host is too old to expose the fence.
+     */
+    function hostAdmission(req) {
+        const connection = ctx.connection;
+        if (connection === undefined || typeof connection.requestRejection !== 'function') {
+            return undefined;
+        }
+        try {
+            return connection.requestRejection({ headers: req.headers });
+        } catch {
+            return undefined;
+        }
+    }
+
+    /**
+     * Writes must be same-origin JSON. A cross-site page can still POST a simple request here
+     * (text/plain, no preflight), so authorization alone is not enough: without this a random web
+     * page could repoint the relay or set an access key it knows.
+     */
+    function sameOriginJson(req) {
+        const type = String(req.headers['content-type'] ?? '').toLowerCase();
+        if (!type.includes('application/json')) {
+            return false;
+        }
+        const origin = req.headers.origin;
+        if (origin === undefined) {
+            return true; // non-browser clients carry no Origin; admission still applies below
+        }
+        const host = req.headers.host;
+        return host !== undefined && origin === `http://${host}`;
+    }
+
+    /** Rejects a write that the Host fence or the same-origin rule refuses. */
+    function rejectWrite(req, res, rejection) {
+        // Only the Host's own fence is a hard stop here. A 401 means "no browser peer on this
+        // hop" — remote clients reach this route through our proxy, so authorization is the
+        // access key below, not a peer. Rejecting before reading the body also resets the
+        // connection, which surfaces as a 502 through nginx.
+        if (rejection === 403) {
+            res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+            res.end('forbidden: the host does not trust this authority\n');
+            return true;
+        }
+        if (!sameOriginJson(req)) {
+            res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+            res.end('forbidden: writes must be same-origin JSON\n');
+            return true;
+        }
+        return false;
+    }
     // ------------------------------------------------------------ settings page
 
     function sendJson(res, status, value) {
@@ -324,6 +390,11 @@ document.getElementById('save').onclick = async () => {
     }
 
     function pageRoute(req, res) {
+        if (hostAdmission(req) === 403) {
+            res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+            res.end('forbidden\n');
+            return;
+        }
         if (!routeAllowed(req)) {
             res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' });
             res.end('forbidden\n');
@@ -334,6 +405,11 @@ document.getElementById('save').onclick = async () => {
     }
 
     async function configRoute(req, res) {
+        const rejection = hostAdmission(req);
+        if (rejection === 403) {
+            sendJson(res, 403, { error: 'forbidden' });
+            return;
+        }
         if (!routeAllowed(req)) {
             sendJson(res, 403, { error: 'forbidden' });
             return;
@@ -349,6 +425,9 @@ document.getElementById('save').onclick = async () => {
         }
         if (req.method !== 'POST') {
             sendJson(res, 405, { error: 'method not allowed' });
+            return;
+        }
+        if (rejectWrite(req, res, rejection)) {
             return;
         }
         const chunks = [];
@@ -398,8 +477,10 @@ document.getElementById('save').onclick = async () => {
             return;
         }
         log(`设置已更新：${relayUrl}`);
-        reconnect();
         sendJson(res, 200, { ok: true, relayUrl });
+        // A remote save arrives through the very tunnel this call replaces: closing it before the
+        // response drains makes nginx report "upstream prematurely closed connection" (502).
+        res.once('finish', () => setTimeout(reconnect, 250));
     }
 
     function reconnect() {
@@ -438,7 +519,15 @@ document.getElementById('save').onclick = async () => {
     }
 
     function forward(req, res, retried = false) {
-        if (new URL(req.url ?? '/', 'http://proxy.invalid').pathname === '/__relay/state') {
+        // A write from another site must never reach the settings route. Checked before proxying
+        // because the forwarded request carries our upstream Origin, not the browser's.
+        const requestPath = new URL(req.url ?? '/', 'http://proxy.invalid').pathname;
+        if (req.method === 'POST' && requestPath.startsWith('/__relay') && !originMatchesHost(req)) {
+            res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+            res.end("forbidden: writes must come from the page's own origin\n");
+            return;
+        }
+        if (requestPath === '/__relay/state') {
             if (gate(req, res)) return;
             res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
             res.end(JSON.stringify({ ...state, origin: origin.origin, proxyPort, relay: relayUrl }, null, 2));
