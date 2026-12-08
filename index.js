@@ -360,27 +360,81 @@ h1{font-size:18px;margin:0 0 6px}p.hint{color:#9aa8b8;font-size:13px;margin:0 0 
 label{display:block;font-size:13px;color:#9aa8b8;margin:16px 0 6px}
 input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;border:1px solid #263241;background:#121922;color:#e6edf3;font-size:14px}
 button{margin-top:20px;padding:10px 18px;border:0;border-radius:8px;background:#4c8dff;color:#fff;font-size:14px;cursor:pointer}
-button:disabled{opacity:.55}#msg{margin-top:14px;font-size:13px;color:#9aa8b8;white-space:pre-wrap}code{background:#121922;padding:2px 6px;border-radius:6px}</style>
+button:disabled{opacity:.55}#msg{margin-top:14px;font-size:13px;color:#9aa8b8;white-space:pre-wrap}
+.row{display:flex;gap:8px;align-items:center}.row input{flex:1;min-width:0}
+button.ghost{margin:0;padding:9px 14px;background:transparent;border:1px solid #263241;color:#e6edf3;flex:0 0 auto}
+.link{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+#copyMsg{margin-top:6px;font-size:12px;color:#9aa8b8}code{background:#121922;padding:2px 6px;border-radius:6px}</style>
 </head><body>
 <h1>手机中转</h1>
 <p class="hint">保存后立即用新地址重连，不需要重启 DSH。本机 DSH 端口 <code>${origin.port || 80}</code>。</p>
 <label>中转地址 relayUrl</label><input id="f-url" value="${safe(relayUrl)}" placeholder="wss://dsh.example.com/tunnel">
 <label>共享令牌 relayToken（与容器 RELAY_TOKEN 一致，≥16 字符）</label><input id="f-token" value="${safe(relayToken)}">
-<label>手机访问口令 accessKey（地址里的 ?k=，留空则不校验）</label><input id="f-key" value="${safe(accessKey)}">
+<label>手机访问口令 accessKey（地址里的 ?k=）</label>
+<div class="row"><input id="f-key" value="${safe(accessKey)}" placeholder="点右侧「生成」，或自己输入"><button type="button" class="ghost" id="gen">生成</button></div>
 <label>主机标识 relayHost（同一中转下唯一，如 pc1 / pc2）</label><input id="f-host" value="${safe(relayHost)}" placeholder="pc1">
-<button id="save">保存并重连</button><div id="msg"></div>
+<div class="row"><button id="save">保存并重连</button></div>
+<div id="msg"></div>
+<label>手机访问链接（保存后即可用，复制到手机浏览器或添加到主屏幕）</label>
+<div class="row"><input id="f-phone" class="link" readonly><button type="button" class="ghost" id="copy">复制</button></div>
+<div id="copyMsg"></div>
 <script>
 const urlInput = document.getElementById('f-url');
-const tokenInput = document.getElementById('f-token');
 const keyInput = document.getElementById('f-key');
 const hostInput = document.getElementById('f-host');
+const phoneInput = document.getElementById('f-phone');
+const copyMsg = document.getElementById('copyMsg');
 const msg = document.getElementById('msg');
+
+function randomKey() {
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  let s = btoa(String.fromCharCode.apply(null, bytes));
+  return s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function phoneUrl() {
+  try {
+    const host = new URL(urlInput.value.trim()).host;
+    const parts = [];
+    const h = hostInput.value.trim();
+    const k = keyInput.value.trim();
+    if (h) parts.push('h=' + encodeURIComponent(h));
+    if (k) parts.push('k=' + encodeURIComponent(k));
+    return 'https://' + host + '/' + (parts.length ? '?' + parts.join('&') : '');
+  } catch (error) {
+    return '';
+  }
+}
+function refresh() {
+  const value = phoneUrl();
+  phoneInput.value = value === '' ? '先把中转地址填好（形如 wss://域名/tunnel）' : value;
+}
+[urlInput, keyInput, hostInput].forEach((el) => {
+  el.addEventListener('input', refresh);
+  el.addEventListener('change', refresh);
+});
+document.getElementById('gen').onclick = () => {
+  keyInput.value = randomKey();
+  refresh();
+};
+document.getElementById('copy').onclick = async () => {
+  if (phoneInput.value.indexOf('https://') !== 0) return;
+  try {
+    await navigator.clipboard.writeText(phoneInput.value);
+  } catch (error) {
+    phoneInput.select();
+    document.execCommand('copy');
+  }
+  copyMsg.textContent = '已复制，可直接粘到手机浏览器';
+  setTimeout(() => { copyMsg.textContent = ''; }, 2000);
+};
+refresh();
 document.getElementById('save').onclick = async () => {
   msg.textContent = '保存中…';
   try {
     const response = await fetch('/__relay/config', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ relayUrl: urlInput.value.trim(), relayToken: tokenInput.value.trim(), accessKey: keyInput.value.trim(), relayHost: hostInput.value.trim() }),
+      body: JSON.stringify({ relayUrl: urlInput.value.trim(), relayToken: document.getElementById('f-token').value.trim(), accessKey: keyInput.value.trim(), relayHost: hostInput.value.trim() }),
     });
     const data = await response.json();
     msg.textContent = response.ok ? '已保存：隧道正在用新地址重连。' : ('保存失败：' + (data.error || response.status));
@@ -388,7 +442,6 @@ document.getElementById('save').onclick = async () => {
 };
 </script></body></html>`;
     }
-
     function pageRoute(req, res) {
         if (hostAdmission(req) === 403) {
             res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });

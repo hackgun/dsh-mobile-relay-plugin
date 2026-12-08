@@ -3,7 +3,7 @@
 // It talks to the Host half's `/__relay/config` route, so editing here has the same effect as the
 // standalone page: values persist to ~/.dsh/mobile-relay.json and the tunnel reconnects live.
 window.__ModuleLoader__.load({
-    id: 'dsh-mobile-relay-plugin',
+    id: '@local/dsh-mobile-relay',
     factory(require) {
         const React = require('react');
         const h = React.createElement;
@@ -30,11 +30,32 @@ window.__ModuleLoader__.load({
             status: { fontSize: 12, opacity: 0.78 },
         };
 
+        function randomKey() {
+            const bytes = new Uint8Array(18);
+            (globalThis.crypto || window.crypto).getRandomValues(bytes);
+            return btoa(String.fromCharCode.apply(null, bytes))
+                .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        /** The address a phone should open: same relay, this host, this passphrase. */
+        function phoneUrl(form) {
+            try {
+                const host = new URL(form.relayUrl).host;
+                const parts = [];
+                if (form.relayHost) parts.push(`h=${encodeURIComponent(form.relayHost)}`);
+                if (form.accessKey) parts.push(`k=${encodeURIComponent(form.accessKey)}`);
+                return `https://${host}/${parts.length ? `?${parts.join('&')}` : ''}`;
+            } catch {
+                return '';
+            }
+        }
+
         function RelaySettings() {
             const [form, setForm] = React.useState({ relayUrl: '', relayToken: '', accessKey: '', relayHost: '' });
             const [connected, setConnected] = React.useState(null);
             const [status, setStatus] = React.useState('正在读取…');
             const [busy, setBusy] = React.useState(false);
+            const [copyLabel, setCopyLabel] = React.useState('复制');
 
             const load = React.useCallback(async () => {
                 try {
@@ -96,7 +117,21 @@ window.__ModuleLoader__.load({
                     '手机 App 通过公网 WebSocket 中转访问这台电脑，电脑主动外连，无需开放入站端口。保存后立即生效，不用重启 DSH。'),
                 field('relayUrl', '中转地址 relayUrl', '必须以 wss:// 开头，指向中转域名的 /tunnel'),
                 field('relayToken', '共享令牌 relayToken', '与服务器容器 RELAY_TOKEN 一致，至少 16 个字符'),
-                field('accessKey', '手机访问口令 accessKey', '手机地址里的 ?k=，留空则不校验'),
+                h('label', { style: styles.label }, '手机访问口令 accessKey',
+                    h('div', { style: styles.row },
+                        h('input', {
+                            style: { ...styles.input, flex: 1, minWidth: 0 },
+                            value: form.accessKey,
+                            spellCheck: false,
+                            autoComplete: 'off',
+                            onChange: (event) => setForm({ ...form, accessKey: event.target.value }),
+                        }),
+                        h('button', {
+                            style: styles.secondary,
+                            type: 'button',
+                            onClick: () => setForm({ ...form, accessKey: randomKey() }),
+                        }, '生成')),
+                    h('span', { style: styles.hint }, '手机地址里的 ?k=；留空则不校验')),
                 field('relayHost', '主机标识 relayHost', '同一中转下唯一，如 pc1 / pc2'),
                 h('div', { style: styles.row },
                     h('button', { style: styles.primary, disabled: busy, onClick: () => { void save(); } },
@@ -104,7 +139,32 @@ window.__ModuleLoader__.load({
                     h('button', { style: styles.secondary, disabled: busy, onClick: () => { void load(); } }, '刷新状态'),
                     h('span', { style: styles.status },
                         connected === null ? '' : (connected ? '● 已连接中转' : '○ 未连接中转'),
-                        status ? ` · ${status}` : '')));
+                        status ? ` · ${status}` : '')),
+                (function phoneRow() {
+                    const address = phoneUrl(form);
+                    return h('label', { style: styles.label }, '手机访问链接',
+                        h('div', { style: styles.row },
+                            h('input', {
+                                style: { ...styles.input, flex: 1, minWidth: 0, fontFamily: 'ui-monospace,Menlo,monospace', fontSize: 12 },
+                                value: address || '先把中转地址填好',
+                                readOnly: true,
+                            }),
+                            h('button', {
+                                style: styles.secondary,
+                                type: 'button',
+                                onClick: async () => {
+                                    if (address === '') return;
+                                    try {
+                                        await navigator.clipboard.writeText(address);
+                                        setCopyLabel('已复制');
+                                    } catch {
+                                        setCopyLabel('请手动复制');
+                                    }
+                                    window.setTimeout(() => setCopyLabel('复制'), 2000);
+                                },
+                            }, copyLabel)),
+                        h('span', { style: styles.hint }, '保存后即可用；手机浏览器打开，或「添加到主屏幕」'));
+                })());
         }
 
         return {

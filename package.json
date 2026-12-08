@@ -1,6 +1,6 @@
 {
   "name": "dsh-mobile-relay-plugin",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "type": "module",
   "description": "Reach a DeepSeek Harness instance from the phone app through a public WebSocket relay: no inbound ports, no extra software beyond the plugin.",
   "keywords": [
