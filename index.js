@@ -88,11 +88,45 @@ export function apply(ctx, rawConfig) {
     // ------------------------------------------------------------ DSH authentication
 
     /** Exchanges the process launch token for the browser cookie the proxy reuses. */
+    /**
+     * The tokenised URL the Host would open in a browser.
+     *
+     * Older Hosts exposed it as `connection.authenticatedUrl()`. From 0.3 the token provider owns
+     * it and publishes it through the `webserver/entry-url` event, so the event is the portable
+     * path; both are tried so one bundle serves either release.
+     * @param pathname - path appended to the Host origin before asking.
+     * @returns the URL, or undefined when the Host offers none.
+     */
+    function launchUrl(pathname) {
+        const base = `${origin.origin}${pathname}`;
+        if (typeof ctx.connection?.authenticatedUrl === 'function') {
+            try {
+                return ctx.connection.authenticatedUrl(base);
+            } catch {
+                // Fall through to the event.
+            }
+        }
+        const entries = [];
+        try {
+            ctx.emit('webserver/entry-url', base, entries);
+        } catch {
+            return undefined;
+        }
+        const found = entries.find((entry) => typeof entry?.url === 'string' && entry.url.includes('token='));
+        return found?.url;
+    }
+
     function refreshCookie() {
         return new Promise((resolve) => {
             let target;
             try {
-                target = new URL(ctx.connection.authenticatedUrl(`${origin.origin}/`));
+                const raw = launchUrl('/');
+                if (raw === undefined) {
+                    log('Host 未提供带令牌的入口 URL（可能是新版认证插件未加载）');
+                    resolve(false);
+                    return;
+                }
+                target = new URL(raw);
             } catch (error) {
                 log(`取登录地址失败：${error instanceof Error ? error.message : String(error)}`);
                 resolve(false);
@@ -139,7 +173,20 @@ export function apply(ctx, rawConfig) {
         return new Promise((resolve) => {
             let target;
             try {
-                target = new URL(ctx.connection.authenticatedUrl(`${origin.origin}/connect`));
+                const raw = launchUrl('/');
+                if (raw === undefined) {
+                    log('Host 未提供带令牌的入口 URL，无法换取操作员凭据');
+                    resolve('');
+                    return;
+                }
+                const token = new URL(raw).searchParams.get('token');
+                if (token === null) {
+                    log('入口 URL 中没有 token 参数');
+                    resolve('');
+                    return;
+                }
+                target = new URL(`${origin.origin}/connect`);
+                target.searchParams.set('token', token);
             } catch (error) {
                 log(`取操作员地址失败：${error instanceof Error ? error.message : String(error)}`);
                 resolve('');
@@ -551,10 +598,11 @@ document.getElementById('save').onclick = async () => {
 
     const routeDisposers = [];
     try {
-        routeDisposers.push(ctx.webServer.register({ kind: 'exact', path: '/__relay', handler: pageRoute }));
+        routeDisposers.push(ctx.webServer.register({ kind: 'exact', path: '/__relay', auth: 'anonymous', handler: pageRoute }));
         routeDisposers.push(ctx.webServer.register({
             kind: 'exact',
             path: '/__relay/config',
+            auth: 'anonymous',
             // Never let a handler rejection escape: the Host answers 400 for it, but a rejected
             // promise here once took the whole app down.
             handler: (req, res) => {
